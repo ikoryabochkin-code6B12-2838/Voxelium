@@ -83,8 +83,11 @@ async function finishMicrosoftLogin() {
   const clientId = requireClientId();
   let tokenData;
 
-  while (Date.now() < activeDeviceCode.expiresAt) {
-    await delay(activeDeviceCode.interval);
+  const device = activeDeviceCode;
+  while (Date.now() < device.expiresAt) {
+    if (activeDeviceCode !== device) throw new Error("Вход отменён.");
+    await delay(device.interval);
+    if (activeDeviceCode !== device) throw new Error("Вход отменён.");
     const response = await fetch(`${authConfig.authority}/oauth2/v2.0/token`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -101,7 +104,7 @@ async function finishMicrosoftLogin() {
     }
     if (data.error === "authorization_pending") continue;
     if (data.error === "slow_down") {
-      activeDeviceCode.interval += 5000;
+      device.interval += 5000;
       continue;
     }
     activeDeviceCode = null;
@@ -175,6 +178,10 @@ ipcMain.handle("auth:finish", async () => {
 });
 
 ipcMain.handle("auth:session", async () => ({ profile: await loadSession() }));
+ipcMain.handle("auth:cancel", async () => {
+  activeDeviceCode = null;
+  return { ok: true };
+});
 
 ipcMain.handle("auth:logout", async () => {
   activeDeviceCode = null;
