@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("voxelium", Object.freeze({
     begin: () => ipcRenderer.invoke("auth:begin"),
     finish: () => ipcRenderer.invoke("auth:finish"),
     session: () => ipcRenderer.invoke("auth:session"),
-    logout: () => ipcRenderer.invoke("auth:logout")
+    logout: () => ipcRenderer.invoke("auth:logout"),
+    cancel: () => ipcRenderer.invoke("auth:cancel")
   })
 }));
