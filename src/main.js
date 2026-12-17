@@ -1,14 +1,15 @@
 const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs/promises");
+const http = require("node:http");
+const crypto = require("node:crypto");
 const authConfig = require("./auth-config");
 
 let mainWindow;
-let activeDeviceCode = null;
+let pendingAuth = null;
 let session = null;
 
 const AUTH_FILE = () => path.join(app.getPath("userData"), "account.dat");
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
@@ -31,89 +32,124 @@ function requireClientId() {
   return id;
 }
 
-async function saveSession(data) {
-  session = { profile: data.profile, savedAt: Date.now() };
-  if (safeStorage.isEncryptionAvailable() && data.refreshToken) {
-    const encrypted = safeStorage.encryptString(JSON.stringify(data));
-    await fs.writeFile(AUTH_FILE(), encrypted);
-  }
-}
-
-async function loadSession() {
-  if (session) return session.profile;
-  try {
-    if (!safeStorage.isEncryptionAvailable()) return null;
-    const encrypted = await fs.readFile(AUTH_FILE());
-    const saved = JSON.parse(safeStorage.decryptString(encrypted));
-    session = { profile: saved.profile, savedAt: saved.savedAt || Date.now() };
-    return session.profile;
-  } catch {
-    return null;
-  }
+function randomBase64Url(bytes = 32) {
+  return crypto.randomBytes(bytes).toString("base64url");
 }
 
 async function beginMicrosoftLogin() {
   const clientId = requireClientId();
-  const response = await fetch(`${authConfig.authority}/oauth2/v2.0/devicecode`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: clientId,
-      scope: authConfig.scopes.join(" ")
-    })
+  if (pendingAuth) throw new Error("Окно входа уже открыто.");
+
+  const verifier = randomBase64Url(48);
+  const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+  const state = randomBase64Url(24);
+
+  let resolveCode;
+  let rejectCode;
+  const codePromise = new Promise((resolve, reject) => {
+    resolveCode = resolve;
+    rejectCode = reject;
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error_description || data.error || "Не удалось начать вход Microsoft.");
-  activeDeviceCode = {
-    deviceCode: data.device_code,
-    interval: Math.max(5, Number(data.interval) || 5) * 1000,
-    expiresAt: Date.now() + (Number(data.expires_in) || 900) * 1000
+
+  const server = http.createServer((request, response) => {
+    const callbackUrl = new URL(request.url, "http://localhost");
+    const returnedState = callbackUrl.searchParams.get("state");
+    const code = callbackUrl.searchParams.get("code");
+    const providerError = callbackUrl.searchParams.get("error");
+    if (returnedState !== state) {
+      response.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
+      response.end("<h2>Voxelium: неверный ответ авторизации</h2><p>Можно закрыть эту вкладку.</p>");
+      rejectCode(new Error("Проверка безопасности Microsoft не пройдена."));
+      return;
+    }
+    if (providerError || !code) {
+      const description = callbackUrl.searchParams.get("error_description") || providerError || "Код авторизации не получен.";
+      response.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
+      response.end("<h2>Вход не завершён</h2><p>Вернись в Voxelium и попробуй ещё раз.</p>");
+      rejectCode(new Error(description));
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    response.end("<!doctype html><html><meta charset='utf-8'><title>Voxelium</title><body style='font-family:Arial;text-align:center;padding:50px;color:#365132'><h2>Готово! Можно вернуться в Voxelium.</h2><p>Это окно можно закрыть.</p></body></html>");
+    resolveCode({ code, redirectUri });
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const port = server.address().port;
+  const redirectUri = `http://localhost:${port}`;
+
+  const authorizeUrl = new URL(`${authConfig.authority}/oauth2/v2.0/authorize`);
+  authorizeUrl.search = new URLSearchParams({
+    client_id: clientId,
+    response_type: "code",
+    redirect_uri: redirectUri,
+    response_mode: "query",
+    scope: authConfig.scopes.join(" "),
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state
+  }).toString();
+
+  const timeout = setTimeout(() => {
+    if (pendingAuth?.server === server) {
+      pendingAuth = null;
+      server.close();
+      rejectCode(new Error("Время ожидания входа истекло. Попробуй ещё раз."));
+    }
+  }, 5 * 60 * 1000);
+
+  pendingAuth = {
+    server,
+    timeout,
+    codePromise,
+    verifier,
+    redirectUri,
+    cancel: () => {
+      clearTimeout(timeout);
+      server.close();
+      rejectCode(new Error("Вход отменён."));
+    }
   };
-  await shell.openExternal(data.verification_uri || "https://microsoft.com/devicelogin");
-  return {
-    userCode: data.user_code,
-    verificationUri: data.verification_uri || "https://microsoft.com/devicelogin",
-    message: data.message || "Введи код на странице Microsoft.",
-    expiresIn: Number(data.expires_in) || 900
-  };
+
+  try {
+    await shell.openExternal(authorizeUrl.toString());
+  } catch (error) {
+    clearTimeout(timeout);
+    server.close();
+    pendingAuth = null;
+    throw new Error("Не удалось открыть браузер для входа Microsoft: " + error.message);
+  }
+
+  return { opened: true };
 }
 
 async function finishMicrosoftLogin() {
-  if (!activeDeviceCode) throw new Error("Сначала начни вход через Microsoft.");
-  const clientId = requireClientId();
-  let tokenData;
-
-  const device = activeDeviceCode;
-  while (Date.now() < device.expiresAt) {
-    if (activeDeviceCode !== device) throw new Error("Вход отменён.");
-    await delay(device.interval);
-    if (activeDeviceCode !== device) throw new Error("Вход отменён.");
-    const response = await fetch(`${authConfig.authority}/oauth2/v2.0/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-        client_id: clientId,
-        device_code: activeDeviceCode.deviceCode
-      })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (response.ok) {
-      tokenData = data;
-      break;
-    }
-    if (data.error === "authorization_pending") continue;
-    if (data.error === "slow_down") {
-      device.interval += 5000;
-      continue;
-    }
-    activeDeviceCode = null;
-    if (data.error === "authorization_declined") throw new Error("Вход отменён в окне Microsoft.");
-    if (data.error === "expired_token") throw new Error("Время действия кода истекло. Попробуй ещё раз.");
-    throw new Error(data.error_description || data.error || "Ошибка авторизации Microsoft.");
+  if (!pendingAuth) throw new Error("Сначала начни вход через Microsoft.");
+  const auth = pendingAuth;
+  let authorization;
+  try {
+    authorization = await auth.codePromise;
+  } finally {
+    clearTimeout(auth.timeout);
+    auth.server.close();
+    if (pendingAuth === auth) pendingAuth = null;
   }
-  activeDeviceCode = null;
-  if (!tokenData) throw new Error("Время действия кода истекло. Попробуй ещё раз.");
+
+  const tokenData = await requestJson(`${authConfig.authority}/oauth2/v2.0/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: requireClientId(),
+      grant_type: "authorization_code",
+      code: authorization.code,
+      redirect_uri: auth.redirectUri,
+      code_verifier: auth.verifier,
+      scope: authConfig.scopes.join(" ")
+    })
+  });
 
   const xbl = await requestJson("https://user.auth.xboxlive.com/user/authenticate", {
     method: "POST",
@@ -134,12 +170,11 @@ async function finishMicrosoftLogin() {
       TokenType: "JWT"
     })
   });
-  const xstsToken = xsts.Token;
-  if (!xstsToken) throw new Error("Xbox не выдал игровой токен. Проверь настройки аккаунта.");
+  if (!xsts.Token) throw new Error("Xbox не выдал игровой токен. Проверь настройки аккаунта.");
 
   const minecraft = await requestJson("https://api.minecraftservices.com/authentication/login_with_xbox", {
     method: "POST",
-    body: JSON.stringify({ identityToken: `XBL3.0 x=${userHash};${xstsToken}` })
+    body: JSON.stringify({ identityToken: `XBL3.0 x=${userHash};${xsts.Token}` })
   });
   if (!minecraft.access_token) throw new Error("Minecraft не выдал токен доступа.");
 
@@ -152,8 +187,7 @@ async function finishMicrosoftLogin() {
   if (!profile.id || !profile.name) {
     throw new Error("У этого Microsoft-аккаунта нет игрового профиля Minecraft Java Edition.");
   }
-  const ownsJava = Array.isArray(entitlements.items) && entitlements.items.length > 0;
-  if (!ownsJava) {
+  if (!Array.isArray(entitlements.items) || entitlements.items.length === 0) {
     throw new Error("Аккаунт вошёл, но право на Minecraft Java Edition не найдено. Проверь, на том ли аккаунте куплена игра.");
   }
 
@@ -163,28 +197,54 @@ async function finishMicrosoftLogin() {
     skinUrl: profile.skins?.find((skin) => skin.state === "ACTIVE")?.url || null,
     ownsJava: true
   };
-  await saveSession({ profile: account, refreshToken: tokenData.refresh_token || null, savedAt: Date.now() });
+  session = { profile: account, savedAt: Date.now() };
+  if (safeStorage.isEncryptionAvailable() && tokenData.refresh_token) {
+    const encrypted = safeStorage.encryptString(JSON.stringify({
+      profile: account,
+      refreshToken: tokenData.refresh_token,
+      savedAt: Date.now()
+    }));
+    await fs.writeFile(AUTH_FILE(), encrypted);
+  }
   return account;
+}
+
+async function loadSession() {
+  if (session) return session.profile;
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    const encrypted = await fs.readFile(AUTH_FILE());
+    const saved = JSON.parse(safeStorage.decryptString(encrypted));
+    session = { profile: saved.profile, savedAt: saved.savedAt || Date.now() };
+    return session.profile;
+  } catch {
+    return null;
+  }
 }
 
 ipcMain.handle("auth:begin", async () => {
   try { return { ok: true, ...(await beginMicrosoftLogin()) }; }
   catch (error) { return { ok: false, error: error.message }; }
 });
-
 ipcMain.handle("auth:finish", async () => {
   try { return { ok: true, profile: await finishMicrosoftLogin() }; }
   catch (error) { return { ok: false, error: error.message }; }
 });
-
 ipcMain.handle("auth:session", async () => ({ profile: await loadSession() }));
 ipcMain.handle("auth:cancel", async () => {
-  activeDeviceCode = null;
+  if (pendingAuth) {
+    const auth = pendingAuth;
+    pendingAuth = null;
+    auth.cancel();
+  }
   return { ok: true };
 });
-
 ipcMain.handle("auth:logout", async () => {
-  activeDeviceCode = null;
+  if (pendingAuth) {
+    const auth = pendingAuth;
+    pendingAuth = null;
+    auth.cancel();
+  }
   session = null;
   try { await fs.unlink(AUTH_FILE()); } catch {}
   return { ok: true };
