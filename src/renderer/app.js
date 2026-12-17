@@ -66,7 +66,6 @@ $("#loginButton").addEventListener("click", async () => {
   $("#authOverlay").classList.remove("hidden");
   $("#authStatus").textContent = "Готовим безопасный вход…";
   $("#deviceCode").textContent = "MICROSOFT";
-  $("#copyCode").classList.add("hidden");
 
   const start = await window.voxelium.auth.begin();
   if (!start.ok) {
@@ -93,7 +92,6 @@ $("#loginButton").addEventListener("click", async () => {
   }
 });
 
-$("#copyCode").addEventListener("click", () => {});
 
 $("#cancelAuth").addEventListener("click", async () => {
   await window.voxelium.auth.cancel();
