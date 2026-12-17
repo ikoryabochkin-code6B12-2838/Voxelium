@@ -97,7 +97,7 @@ $("#cancelAuth").addEventListener("click", async () => {
   await window.voxelium.auth.cancel();
   closeAuth();
   $("#authTitle").textContent = "Подключаем Microsoft";
-  $("#authDescription").textContent = "Открой официальную страницу Microsoft и введи одноразовый код.";
+  $("#authDescription").textContent = "Заверши вход в открывшемся окне Microsoft.";
   $("#authProgress").classList.remove("auth-success");
   $("#cancelAuth").textContent = "Отмена";
 });
