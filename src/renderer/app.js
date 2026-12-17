@@ -65,8 +65,8 @@ $("#loginButton").addEventListener("click", async () => {
 
   $("#authOverlay").classList.remove("hidden");
   $("#authStatus").textContent = "Готовим безопасный вход…";
-  $("#deviceCode").textContent = "••••-••••";
-  $("#copyCode").disabled = true;
+  $("#deviceCode").textContent = "MICROSOFT";
+  $("#copyCode").classList.add("hidden");
 
   const start = await window.voxelium.auth.begin();
   if (!start.ok) {
@@ -75,10 +75,8 @@ $("#loginButton").addEventListener("click", async () => {
     return;
   }
 
-  $("#deviceCode").textContent = start.userCode;
-  $("#copyCode").disabled = false;
-  $("#verificationLink").href = start.verificationUri;
-  $("#authStatus").textContent = "Ожидаем подтверждения в Microsoft…";
+  $("#deviceCode").textContent = "ВОЙДИ В БРАУЗЕРЕ";
+  $("#authStatus").textContent = "Заверши вход в открывшемся окне Microsoft…";
 
   const result = await window.voxelium.auth.finish();
   if (result.ok) {
@@ -95,14 +93,7 @@ $("#loginButton").addEventListener("click", async () => {
   }
 });
 
-$("#copyCode").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText($("#deviceCode").textContent);
-    showToast("Код скопирован.");
-  } catch {
-    showToast("Не удалось скопировать. Введи код вручную.");
-  }
-});
+$("#copyCode").addEventListener("click", () => {});
 
 $("#cancelAuth").addEventListener("click", async () => {
   await window.voxelium.auth.cancel();
