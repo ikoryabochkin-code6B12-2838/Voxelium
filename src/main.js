@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, dialog } = require("electron");
+const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs/promises");
 const http = require("node:http");
@@ -10,6 +11,44 @@ let pendingAuth = null;
 let session = null;
 
 const AUTH_FILE = () => path.join(app.getPath("userData"), "account.dat");
+const GAME_CONFIG = () => path.join(app.getPath("userData"), "game-path.json");
+async function getGamePath() {
+  try { return JSON.parse(await fs.readFile(GAME_CONFIG(), "utf8")).exe || null; }
+  catch { return null; }
+}
+async function chooseGameExe() {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Выбери VOXELIUM Wilderness.exe",
+    properties: ["openFile"],
+    filters: [{ name: "Windows application", extensions: ["exe"] }]
+  });
+  if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
+  const exe = result.filePaths[0];
+  if (!/voxelium.*wilderness/i.test(path.basename(exe))) {
+    return { ok: false, error: "Выбери именно файл VOXELIUM Wilderness.exe." };
+  }
+  await fs.writeFile(GAME_CONFIG(), JSON.stringify({ exe }, null, 2), "utf8");
+  return { ok: true, exe };
+}
+async function launchGame() {
+  const exe = await getGamePath();
+  if (!exe) return { ok: false, needsSetup: true, error: "Сначала выбери файл игры." };
+  try { await fs.access(exe); }
+  catch { return { ok: false, needsSetup: true, error: "Файл игры не найден. Выбери его заново." }; }
+  try {
+    const child = spawn(exe, [], { cwd: path.dirname(exe), detached: true, stdio: "ignore", windowsHide: false });
+    child.unref();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: "Не удалось запустить игру: " + error.message };
+  }
+}
+ipcMain.handle("game:path", async () => ({ exe: await getGamePath() }));
+ipcMain.handle("game:choose", async () => {
+  try { return await chooseGameExe(); }
+  catch (error) { return { ok: false, error: error.message }; }
+});
+ipcMain.handle("game:launch", async () => launchGame());
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
