@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("voxelium", Object.freeze({
   appName: "Voxelium",
   appVersion: "0.1.0",
+  game: Object.freeze({ path: () => ipcRenderer.invoke("game:path"), choose: () => ipcRenderer.invoke("game:choose"), launch: () => ipcRenderer.invoke("game:launch") }),
   auth: Object.freeze({
     begin: () => ipcRenderer.invoke("auth:begin"),
     finish: () => ipcRenderer.invoke("auth:finish"),
