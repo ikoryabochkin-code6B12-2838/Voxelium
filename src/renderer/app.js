@@ -102,12 +102,21 @@ $("#cancelAuth").addEventListener("click", async () => {
   $("#cancelAuth").textContent = "Отмена";
 });
 
-$("#playButton").addEventListener("click", () => {
-  if (!loggedIn) {
-    showToast("Сначала войди через Microsoft.");
+$("#playButton").addEventListener("click", async () => {
+  let result = await window.voxelium.game.launch();
+  if (result.ok) { showToast("Запускаем VOXELIUM: WILDERNESS…"); return; }
+  if (result.needsSetup) {
+    const chosen = await window.voxelium.game.choose();
+    if (chosen.ok) {
+      result = await window.voxelium.game.launch();
+      showToast(result.ok ? "Запускаем VOXELIUM: WILDERNESS…" : result.error);
+    } else if (!chosen.canceled) showToast(chosen.error);
     return;
   }
-  showToast("Аккаунт подтверждён. Установку Minecraft подключим следующим этапом.");
+  showToast(result.error);
+});
+window.voxelium?.game?.path().then(({ exe }) => {
+  if (exe) $(".hero-note").innerHTML = '<span class="pulse"></span> VOXELIUM: WILDERNESS подключена к лаунчеру';
 });
 
 $("#versionSelect").addEventListener("change", (event) => {
