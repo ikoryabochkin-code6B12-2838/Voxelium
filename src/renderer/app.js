@@ -50,12 +50,12 @@ document.querySelectorAll(".nav-item[data-page]").forEach((item) => {
 });
 
 $("#ramSlider").addEventListener("input", (event) => {
-  $("#ramValue").textContent = event.target.value + " GB";
+  $("#ramValue").textContent = ({1:"Low",2:"Medium",3:"High",4:"Ultra"})[event.target.value] || "High";
 });
 $("#versionsButton").addEventListener("click", () => openPage("versions"));
 $("#backHome").addEventListener("click", () => openPage("home"));
 
-$("#loginButton").addEventListener("click", async () => {
+$("#loginButton").addEventListener("click", async () => {\n  showToast("Вход через Steam подключим отдельным этапом. Запуск игры уже не требует входа.");\n  return;\n  /*
   if (loggedIn) {
     await window.voxelium.auth.logout();
     setAccount(null);
@@ -123,6 +123,6 @@ $("#versionSelect").addEventListener("change", (event) => {
   showToast("Настройки эпизодов появятся в следующем обновлении.");
 });
 
-window.voxelium?.auth?.session().then(({ profile }) => setAccount(profile)).catch(() => setAccount(null));
+setAccount(null);
 
 if (window.voxelium) document.title = window.voxelium.appName;
