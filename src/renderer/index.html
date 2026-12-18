@@ -40,14 +40,14 @@
     <main class="main">
       <header class="topbar">
         <div class="breadcrumb">VOXELIUM <span>/</span> <b id="crumb">ГЛАВНАЯ</b></div>
-        <button class="account-button" id="loginButton"><span class="microsoft-mark">▦</span> Войти через Microsoft</button>
+        <button class="account-button" id="loginButton"><span class="microsoft-mark">▦</span> Аккаунт Steam — скоро</button>
       </header>
       <section class="content" id="homePage">
         <div class="hero">
           <div class="hero-content">
             <div class="eyebrow"><span class="eyebrow-line"></span> ТВОЯ ИГРА. ТВОИ ПРАВИЛА.</div>
             <h1>Твой мир<br><span>начинается здесь.</span></h1>
-            <p class="hero-description">Всё необходимое для Minecraft Java Edition — в одном удобном месте.</p>
+            <p class="hero-description">Твой игровой центр: запускай VOXELIUM: WILDERNESS и следи за будущими эпизодами.</p>
             <div class="hero-actions">
               <button class="primary-button" id="playButton"><span>▶</span> Играть</button>
               <button class="secondary-button" id="versionsButton">Выбрать версию <span>↗</span></button>
@@ -68,7 +68,7 @@
         <div class="dashboard-grid">
           <article class="panel version-panel">
             <div class="panel-top"><span class="panel-icon green">▦</span><span class="panel-tag">VANILLA</span></div>
-            <div class="panel-title">Версия игры</div><p>Выбери версию Minecraft Java Edition.</p>
+            <div class="panel-title">Версия игры</div><p>Выбери эпизод VOXELIUM.</p>
             <label class="select-label" for="versionSelect">ВЫБРАННАЯ ВЕРСИЯ</label>
             <select id="versionSelect">
               <option value="1.21.4">Release 1.21.4</option><option value="1.20.1">Release 1.20.1</option>
@@ -77,8 +77,8 @@
           </article>
           <article class="panel memory-panel">
             <div class="panel-top"><span class="panel-icon purple">▤</span><span class="panel-tag">JAVA</span></div>
-            <div class="panel-title">Оперативная память</div><p>Настрой объём RAM для игры.</p>
-            <div class="memory-value"><strong id="ramValue">4 GB</strong><span>выделено игре</span></div>
+            <div class="panel-title">Графика</div><p>Настрой качество изображения в игре.</p>
+            <div class="memory-value"><strong id="ramValue">High</strong><span>графический пресет</span></div>
             <input id="ramSlider" type="range" min="2" max="12" value="4" step="1">
             <div class="range-labels"><span>2 GB</span><span>12 GB</span></div>
           </article>
@@ -86,7 +86,7 @@
             <div class="panel-top"><span class="panel-icon orange">◷</span><span class="panel-tag">STATUS</span></div>
             <div class="panel-title">Состояние</div><p>Информация о готовности лаунчера.</p>
             <div class="status-row"><span class="status-indicator"></span><b>Интерфейс работает</b></div>
-            <div class="status-row muted-row"><span class="status-indicator gray"></span> Minecraft не установлен</div>
+            <div class="status-row muted-row"><span class="status-indicator gray"></span> Wilderness подключается отдельно</div>
           </article>
         </div>
         <footer class="footer"><span>VOXELIUM © 2026</span><span>Создано для твоих приключений <b>◆</b></span></footer>
