@@ -35,9 +35,7 @@ function setAccount(profile) {
   $("#accountName").textContent = profile?.name || "Гость";
   $("#accountStatus").textContent = profile ? "Minecraft Java Edition" : "Не выполнен вход";
   $("#accountAvatar").textContent = profile?.name?.slice(0, 1)?.toUpperCase() || "?";
-  $("#loginButton").innerHTML = profile
-    ? '<span class="microsoft-mark">▦</span> Выйти из аккаунта'
-    : '<span class="microsoft-mark">▦</span> Войти через Microsoft';
+  $("#loginButton").textContent = "Аккаунт Steam — скоро";
   $("#accountDot").style.background = profile ? "#79bd49" : "#c7a15c";
 }
 
